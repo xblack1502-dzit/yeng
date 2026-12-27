@@ -131,4 +131,4 @@ sounds: the word's ${lang === 'zh' ? 'initial, final and tone' : 'phonemes in IP
 fix: if score is under 85, one short Vietnamese sentence on what was wrong and how to place the mouth${lang === 'zh' ? ' or shape the tone' : ''}; else "".
 tip: one short Vietnamese sentence on rhythm, stress or linking for the whole sentence.
 Words: ${JSON.stringify(words.map((w, i) => ({ i, w })))}` },
-  ], obj({ words: arr(obj({ i: num, said: str, score: num, sounds: arr(obj({ p: str, ok: { type: 'BOOLEAN' } })), fix: str })), tip: str }), { models: [settings.get().model, LITE], limit: 25000 });
+  ], obj({ words: arr(obj({ i: num, said: str, score: num, sounds: arr(obj({ p: str, ok: { type: 'BOOLEAN' } })), fix: str })), tip: str }), { models: [LITE, settings.get().model], limit: 25000 });
