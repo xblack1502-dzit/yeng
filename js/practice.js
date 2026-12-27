@@ -1,5 +1,5 @@
 // Vòng nói theo: phát câu mẫu, tự ghi âm, chấm; chưa đúng thì lặp lại, đúng thì sang câu kế.
-import { openMic, chime } from './recorder.js';
+import { prime, record, finish, cancel, chime } from './recorder.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const tone = n => n >= 85 ? 'g' : n >= 60 ? 'm' : 'b';
@@ -8,7 +8,7 @@ export const passed = g => g.total >= 80 && g.words.every(x => x.score >= 60 || 
 
 export function createPractice(app) {
   const q = s => app.root.querySelector(s), btn = a => q(`[data-a=${a}]`);
-  let active = false, turn = 0, i = 0, tries = 0, quiet = 0, mic = null, opening = null, mineUrl = '';
+  let active = false, turn = 0, i = 0, tries = 0, quiet = 0, allowed = false, mineUrl = '';
 
   function show(s, text) {
     app.root.dataset.s = s; q('.pstate').textContent = text;
@@ -28,7 +28,7 @@ export function createPractice(app) {
   function stop() {
     if (!active) return;
     active = false; turn++;
-    mic?.close(); mic = null; opening = null;
+    cancel();
     app.pause(); app.root.hidden = true; app.toggled(false);
   }
   async function start(at) {
@@ -36,16 +36,14 @@ export function createPractice(app) {
     if (at !== i || !active) { tries = 0; result(null); }
     i = at; quiet = 0;
     if (!active) { active = true; app.root.hidden = false; app.toggled(true); }
-    mic?.cancel();
-    if (mic && !mic.live()) { mic.close(); mic = opening = null; }
+    cancel();
     const first = app.play(i); // gọi ngay trong cú chạm để iPhone cho phát
-    try {
-      opening ??= openMic();
-      const got = await opening;
-      if (!active) return got.close();
-      mic = got;
-    } catch (e) { if (active) { stop(); app.fail('Chưa ghi âm được', e.message); } return; }
-    if (me === turn) loop(me, first);
+    if (!allowed) {
+      try { await prime(); allowed = true; }
+      catch (e) { if (active) { stop(); app.fail('Chưa ghi âm được', e.message); } return; }
+      if (active && me === turn && !app.isPlaying()) app.kick(); // xin quyền mic có thể làm video dừng
+    }
+    if (active && me === turn) loop(me, first);
   }
 
   async function loop(me, sound) {
@@ -61,12 +59,12 @@ export function createPractice(app) {
 
       show('listen', 'Tới lượt mình nói');
       let take;
-      try { take = await mic.record({ max: Math.max(8, (l.e - l.s) * 2.5 + 4), onLevel: v => q('.orb').style.setProperty('--v', v) }); }
-      catch { if (alive()) { stop(); app.fail('Chưa ghi âm được', 'Mic bị ngắt. Bấm Nói theo để thử lại.'); } return; }
+      try { take = await record({ max: Math.max(10, (l.e - l.s) * 2.5 + 5), onLevel: v => { if (alive()) q('.orb').style.setProperty('--v', v); }, onDeaf: () => { if (alive()) q('.pstate').textContent = 'Nói đi, xong thì bấm Nói xong'; } }); }
+      catch (e) { if (alive()) { stop(); app.fail('Chưa ghi âm được', e.message); } return; }
       if (!take || !alive()) return;
       if (take.silent) {
-        if (++quiet >= 3) { stop(); return app.fail('Chưa nghe thấy tiếng', 'Kiểm tra mic rồi bấm Nói theo để tiếp tục.'); }
-        show('fail', 'Chưa nghe thấy tiếng'); await wait(1200); continue;
+        if (++quiet >= 2) { stop(); return app.fail(take.dead ? 'Mic không có tín hiệu' : 'Tiếng quá nhỏ', `App đang dùng: ${take.label}. ${take.dead ? 'Có thể mic đang bị tắt, hoặc máy đang chọn nhầm mic khác như tai nghe.' : 'Nói gần máy hơn rồi bấm Nói theo để tiếp tục.'}`); }
+        show('fail', take.dead ? 'Mic chưa có tín hiệu, thử lại' : 'Tiếng nhỏ quá, nói to hơn nhé'); await wait(1200); continue;
       }
       quiet = 0; URL.revokeObjectURL(mineUrl); mineUrl = take.url;
 
@@ -85,12 +83,12 @@ export function createPractice(app) {
     }
   }
 
-  btn('main').onclick = () => app.root.dataset.s === 'listen' ? mic?.finish() : start(i);
+  btn('main').onclick = () => app.root.dataset.s === 'listen' ? finish() : start(i);
   btn('skip').onclick = () => app.line(i + 1) ? start(i + 1) : stop();
   btn('stop').onclick = stop;
   btn('mine').onclick = async () => {
     if (!mineUrl) return;
-    const me = ++turn; mic?.cancel(); app.pause(); show('play', 'Giọng của mình');
+    const me = ++turn; cancel(); app.pause(); show('play', 'Giọng của mình');
     await app.playMine(mineUrl);
     if (active && me === turn) start(i);
   };

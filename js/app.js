@@ -170,6 +170,7 @@ const practice = createPractice({
   play: i => { go(i, true); return new Promise(ok => { heardOut = ok; }); },
   pause: () => { stopAt = null; player?.pauseVideo(); heardOut?.(false); heardOut = null; },
   isPlaying: () => playing,
+  kick: () => player?.playVideo(),
   check: async (take, l) => {
     const lang = L.lang;
     return grade(take.base64, tokens(l.t, lang).filter(k => k.w).map(k => k.t), l.t, lang);
