@@ -3,7 +3,7 @@ import { videoId, clock, tokens, parseSubs } from './text.js';
 import { transcribe, translate, lookup, grade } from './gemini.js';
 import { catalog } from './catalog.js';
 import { mount } from './player.js';
-import { receive, share } from './share.js';
+import { receive, share, readKey, remember, recall } from './share.js';
 import { createPractice } from './practice.js';
 
 const $ = id => document.getElementById(id);
@@ -211,15 +211,23 @@ $('sheet').onclose = () => { ask++; mine.pause(); };
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close('cancel'); }));
 
 /* ---------- Cài đặt và phụ đề dán tay ---------- */
-function openSettings() { const s = settings.get(); $('key').value = s.key; $('model').value = s.model; $('settings').returnValue = ''; $('settings').showModal(); }
+function openSettings() { const s = settings.get(); $('key').value = s.key; $('model').value = s.model; $('keyMsg').hidden = true; $('settings').returnValue = ''; $('settings').showModal(); }
+$('pasteKey').onclick = async () => {
+  let k = '';
+  try { k = readKey(await navigator.clipboard.readText()); } catch {}
+  const ok = /^[\x21-\x7e]{20,200}$/.test(k) && !/^https?:/.test(k);
+  if (ok) $('key').value = k;
+  $('keyMsg').hidden = false; $('keyMsg').textContent = ok ? 'Đã dán. Bấm Lưu.' : 'Chưa thấy khóa trong phần vừa chép. Chép lại khóa hoặc link kèm khóa rồi thử lại.';
+};
 $('openSettings').onclick = openSettings;
 $('settings').onclose = () => {
   if ($('settings').returnValue !== 'save') return;
-  settings.set({ key: $('key').value.trim(), model: $('model').value.trim() || DEFAULT_MODEL });
+  settings.set({ key: readKey($('key').value), model: $('model').value.trim() || DEFAULT_MODEL });
+  remember();
   if (L && player && !L.lines.length) more(); else if (L) offerMore();
 };
 $('shareKey').onclick = async () => {
-  const k = $('key').value.trim();
+  const k = readKey($('key').value);
   if (!k) { $('shareMsg').textContent = 'Dán khóa trước rồi mới chia sẻ được.'; return; }
   settings.set({ key: k });
   $('shareMsg').textContent = await share() || 'Trên iPhone, giờ có thể bấm Chia sẻ của Safari rồi chọn Thêm vào MH chính, khóa sẽ đi theo.';
@@ -246,7 +254,8 @@ $('pasteForm').onsubmit = async e => {
 };
 
 const offered = receive();
+recall();
 drawLibrary();
 if (offered) show(h('h2', { textContent: 'Link này kèm một khóa khác' }), h('p', { textContent: 'Máy này đã có khóa Gemini. Có thay bằng khóa trong link không?' }),
-  h('button', { className: 'primary', textContent: 'Thay khóa', onclick: () => { settings.set({ key: offered }); $('sheet').close(); } }), closeBtn('Giữ khóa đang có'));
+  h('button', { className: 'primary', textContent: 'Thay khóa', onclick: () => { settings.set({ key: offered }); remember(); $('sheet').close(); } }), closeBtn('Giữ khóa đang có'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

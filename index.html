@@ -9,7 +9,6 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Yểng">
 <meta name="theme-color" content="#5cc8bd">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap">
@@ -87,6 +86,8 @@
     <h2>Cài đặt</h2>
     <label for="key">Khóa Gemini API</label>
     <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="second" type="button" id="pasteKey">Dán khóa hoặc link đã chép</button>
+    <p class="note" id="keyMsg" role="status" hidden></p>
     <p class="note">Tạo khóa miễn phí ở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Khóa chỉ lưu trên máy này và chỉ gửi tới Google.</p>
     <label for="model">Model dự phòng</label>
     <input id="model" autocomplete="off" autocapitalize="off" spellcheck="false">
