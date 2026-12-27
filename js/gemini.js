@@ -1,6 +1,6 @@
 // Mọi lời gọi Gemini nằm ở đây.
 import { settings, dict, DEFAULT_MODEL } from './store.js';
-import { seconds, tidy, toAbsolute } from './text.js';
+import { seconds, tidy, toAbsolute, matched } from './text.js';
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
 const LITE = 'gemini-3.5-flash-lite';
@@ -104,21 +104,31 @@ base: dictionary form, or the whole phrasal verb or idiom if it is part of one h
   return r;
 }
 
+// Nghe mà không biết câu mẫu, để model không "nghe" theo đáp án.
+const listen = (wav, lang) => call([
+  { inlineData: { mimeType: 'audio/wav', data: wav } },
+  { text: `Does this recording contain human speech? If yes, set speech=true and write in heard exactly the words you hear, in ${lang === 'zh' ? 'Simplified Chinese characters' : 'English'}, mistakes included, without correcting or completing them. If it is noise, tones, humming or silence, set speech=false and heard="".` },
+], obj({ speech: { type: 'BOOLEAN' }, heard: str }), { models: [LITE, settings.get().model], limit: 20000 });
+
 export async function grade(wav, words, sentence, lang) {
-  const r = await call([
+  const [ear, r] = await Promise.all([listen(wav, lang), judge(wav, words, sentence, lang)]);
+  const heard = ear.speech ? ear.heard.trim() : '';
+  const hit = matched(words, heard, lang), by = new Map(r.words.map(x => [x.i, x]));
+  const out = words.map((w, i) => {
+    const x = by.get(i), raw = Math.max(0, Math.min(100, Math.round(x?.score ?? 0)));
+    // Từ không có trong bản nghe độc lập thì không thể điểm cao.
+    const score = !heard ? 0 : hit[i] ? raw : Math.min(raw, 50);
+    return { w, said: x?.said ?? '', score, sounds: x?.sounds ?? [], fix: x?.fix || (hit[i] ? '' : 'Máy không nghe ra từ này. Nói chậm và rõ hơn.') };
+  });
+  return { heard, tip: r.tip, words: out, total: Math.round(out.reduce((a, x) => a + x.score, 0) / (out.length || 1)) };
+}
+
+const judge = (wav, words, sentence, lang) => call([
     { inlineData: { mimeType: 'audio/wav', data: wav } },
     { text: `You are a strict but fair ${NAME[lang]} pronunciation coach. The learner is Vietnamese and tried to say: "${sentence}".
-First write in heard exactly what you hear, even if it is wrong, or "" if there is no speech. Do not assume they said the target.
-Then judge every target word below by its i. said: the sounds actually heard for that word, in ${lang === 'zh' ? 'pinyin with the tone number heard' : 'narrow IPA'}, errors included, "" if not said. score: 0-100 (0 = not said, under 60 = wrong or hard to understand, 60-84 = understandable with a clear error, 85+ = close to native).
+Do not assume they said the target; judge only the sounds in the audio. Judge every target word below by its i. said: the sounds actually heard for that word, in ${lang === 'zh' ? 'pinyin with the tone number heard' : 'narrow IPA'}, errors included, "" if not said. score: 0-100 (0 = not said, under 60 = wrong or hard to understand, 60-84 = understandable with a clear error, 85+ = close to native).
 sounds: the word's ${lang === 'zh' ? 'initial, final and tone' : 'phonemes in IPA'} in order, ok=false for each one mispronounced or dropped.
 fix: if score is under 85, one short Vietnamese sentence on what was wrong and how to place the mouth${lang === 'zh' ? ' or shape the tone' : ''}; else "".
 tip: one short Vietnamese sentence on rhythm, stress or linking for the whole sentence.
 Words: ${JSON.stringify(words.map((w, i) => ({ i, w })))}` },
-  ], obj({ heard: str, words: arr(obj({ i: num, said: str, score: num, sounds: arr(obj({ p: str, ok: { type: 'BOOLEAN' } })), fix: str })), tip: str }), { models: [settings.get().model, LITE], limit: 25000 });
-  const heard = r.heard?.trim(), by = new Map(r.words.map(x => [x.i, x]));
-  const out = words.map((w, i) => {
-    const x = by.get(i);
-    return { w, said: x?.said ?? '', score: heard ? Math.max(0, Math.min(100, Math.round(x?.score ?? 0))) : 0, sounds: x?.sounds ?? [], fix: x?.fix ?? '' };
-  });
-  return { heard, tip: r.tip, words: out, total: Math.round(out.reduce((a, x) => a + x.score, 0) / (out.length || 1)) };
-}
+  ], obj({ words: arr(obj({ i: num, said: str, score: num, sounds: arr(obj({ p: str, ok: { type: 'BOOLEAN' } })), fix: str })), tip: str }), { models: [settings.get().model, LITE], limit: 25000 });

@@ -58,3 +58,20 @@ export function parseSubs(raw) {
   out.forEach((l, i) => { if (!Number.isFinite(l.e)) l.e = out[i + 1]?.s ?? l.s + 4; });
   return tidy(out);
 }
+
+// Từ nào của câu mẫu có mặt, đúng thứ tự, trong câu nghe được (dãy con chung dài nhất).
+export function matched(words, heard, lang) {
+  const n = s => s.toLowerCase().replace(/[’']/g, '');
+  if (lang === 'zh') {
+    const chars = words.flatMap((w, i) => [...w].map(c => [c, i])), ok = lcs(chars.map(c => c[0]), [...heard].filter(c => /[\p{L}\p{N}]/u.test(c)));
+    return words.map((_, i) => chars.every((c, k) => c[1] !== i || ok[k]));
+  }
+  return lcs(words.map(n), tokens(heard, lang).filter(k => k.w).map(k => n(k.t)));
+}
+function lcs(a, b) {
+  const d = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) d[i][j] = a[i] === b[j] ? d[i + 1][j + 1] + 1 : Math.max(d[i + 1][j], d[i][j + 1]);
+  const hit = a.map(() => false);
+  for (let i = 0, j = 0; i < a.length && j < b.length;) if (a[i] === b[j]) { hit[i++] = true; j++; } else if (d[i + 1][j] >= d[i][j + 1]) i++; else j++;
+  return hit;
+}
