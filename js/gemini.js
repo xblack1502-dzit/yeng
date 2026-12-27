@@ -20,16 +20,18 @@ function explain(status, msg) {
   return new AppError('Gemini báo lỗi: ' + msg.slice(0, 160), 'other');
 }
 
-async function call(parts, schema, { models, extra = {} } = {}) {
+async function call(parts, schema, { models, extra = {}, limit = 45000 } = {}) {
   const { key, model } = settings.get();
   if (!key) throw new AppError('Cần khóa Gemini để làm bước này. Mở Cài đặt để dán khóa.', 'key');
   models ??= [model || DEFAULT_MODEL, 'gemini-flash-latest', LITE];
+  if (!/^[\x21-\x7e]+$/.test(key)) throw new AppError('Khóa Gemini có ký tự lạ. Mở Cài đặt để dán lại.', 'key');
   let last;
   for (const m of new Set(models)) for (let go = 0; go < 2; go++) {
     let r, j;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), limit); // Safari tự cắt sau 60 giây
     try {
       r = await fetch(`${BASE}${encodeURIComponent(m)}:generateContent`, {
-        method: 'POST',
+        method: 'POST', signal: stop.signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: JSON.stringify({
           contents: [{ role: 'user', parts }],
@@ -37,7 +39,10 @@ async function call(parts, schema, { models, extra = {} } = {}) {
         }),
       });
       j = await r.json();
-    } catch { throw new AppError('Không kết nối được tới Google. Kiểm tra mạng rồi thử lại.', 'net'); }
+    } catch {
+      if (stop.signal.aborted) { last = new AppError('Gemini trả lời quá lâu. Bấm thử lại.', 'slow'); break; } // chuyển sang model khác
+      throw new AppError('Không kết nối được tới Google. Kiểm tra mạng rồi thử lại.', 'net');
+    } finally { clearTimeout(timer); }
     if (r.ok) {
       const c = j.candidates?.[0];
       const text = (c?.content?.parts ?? []).filter(p => !p.thought).map(p => p.text ?? '').join('');
@@ -66,7 +71,7 @@ If nobody speaks, return [].`;
     { fileData: { fileUri: 'https://www.youtube.com/watch?v=' + id },
       videoMetadata: { startOffset: a + 's', endOffset: b + 's', fps: .2 } },
     { text: prompt },
-  ], lineSchema, { extra: { mediaResolution: 'MEDIA_RESOLUTION_LOW' } });
+  ], lineSchema, { models: [LITE, settings.get().model], extra: { mediaResolution: 'MEDIA_RESOLUTION_LOW' } });
   let raw;
   try { raw = await ask(from, to); }
   catch (e) {
@@ -109,7 +114,7 @@ sounds: the word's ${lang === 'zh' ? 'initial, final and tone' : 'phonemes in IP
 fix: if score is under 85, one short Vietnamese sentence on what was wrong and how to place the mouth${lang === 'zh' ? ' or shape the tone' : ''}; else "".
 tip: one short Vietnamese sentence on rhythm, stress or linking for the whole sentence.
 Words: ${JSON.stringify(words.map((w, i) => ({ i, w })))}` },
-  ], obj({ heard: str, words: arr(obj({ i: num, said: str, score: num, sounds: arr(obj({ p: str, ok: { type: 'BOOLEAN' } })), fix: str })), tip: str }));
+  ], obj({ heard: str, words: arr(obj({ i: num, said: str, score: num, sounds: arr(obj({ p: str, ok: { type: 'BOOLEAN' } })), fix: str })), tip: str }), { models: [settings.get().model, LITE], limit: 25000 });
   const heard = r.heard?.trim(), by = new Map(r.words.map(x => [x.i, x]));
   const out = words.map((w, i) => {
     const x = by.get(i);

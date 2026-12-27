@@ -88,7 +88,7 @@ async function more() {
   busy = true; failed = false;
   duration ||= player?.getDuration() || 0;
   const from = l.next, end = duration || from + CHUNK, to = Math.min(from + CHUNK, Math.ceil(end)), last = duration > 0 && to >= duration - 1;
-  say(`Gemini đang chép và dịch đoạn ${clock(from)} đến ${clock(to)}. Lần đầu có thể mất vài chục giây.`, { busy: true });
+  say(`Gemini đang chép và dịch đoạn ${clock(from)} đến ${clock(to)}. Thường mất khoảng 10 giây.`, { busy: true });
   try {
     const r = await transcribe(l.id, l.lang, from, to, last);
     const lastS = l.lines.at(-1)?.s ?? -1;
