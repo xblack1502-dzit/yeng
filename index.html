@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Yểng - nói theo video</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Yểng">
+<meta name="theme-color" content="#5cc8bd">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="home">
+  <header class="hero">
+    <button class="round" id="openSettings" aria-label="Cài đặt">
+      <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg>
+    </button>
+    <img src="icons/bird.svg" alt="" class="bird">
+    <h1>Yểng</h1>
+    <p>Dán link video, đọc phụ đề hai thứ tiếng rồi nói theo từng câu.</p>
+    <form id="addForm">
+      <label class="sr" for="url">Link YouTube</label>
+      <input id="url" inputmode="url" autocomplete="off" placeholder="Dán link YouTube">
+      <fieldset class="seg" aria-label="Tiếng trong video">
+        <label><input type="radio" name="lang" value="en" checked><span>Tiếng Anh</span></label>
+        <label><input type="radio" name="lang" value="zh"><span>Tiếng Trung</span></label>
+      </fieldset>
+      <button class="primary" type="submit">Mở video</button>
+      <p id="addMsg" class="msg" role="alert"></p>
+    </form>
+  </header>
+  <section class="shelf">
+    <h2>Video đang luyện</h2>
+    <div id="library"></div>
+  </section>
+  <section class="shelf" id="suggest">
+    <h2>Bài phát biểu nên thử</h2>
+    <div id="catalog"></div>
+  </section>
+</main>
+
+<main id="lesson" hidden>
+  <div class="stage">
+    <div class="top">
+      <button class="round plain" id="back" aria-label="Về danh sách"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <strong id="lessonTitle"></strong>
+      <button class="textbtn" id="openPaste">Phụ đề</button>
+    </div>
+    <div class="video"><div id="player"></div></div>
+    <p id="videoMsg" class="msg" role="alert"></p>
+  </div>
+  <section class="script" aria-label="Phụ đề">
+    <div class="toggles">
+      <button id="tVi" aria-pressed="true">Dịch</button>
+      <button id="tPy" aria-pressed="true">Pinyin</button>
+      <button id="tLoop" aria-pressed="false">Lặp câu</button>
+      <button id="tRate">1×</button>
+    </div>
+    <div id="lines"></div>
+    <div id="status" class="status" aria-live="polite"></div>
+  </section>
+  <nav class="dock" aria-label="Điều khiển">
+    <button id="prev" class="round plain" aria-label="Câu trước"><svg viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg></button>
+    <button id="play" class="round plain" aria-label="Phát hoặc dừng"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5l11 7-11 7z"/></svg></button>
+    <button id="mic" aria-label="Nói theo câu này"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/></svg><span id="micText">Nói theo</span></button>
+    <button id="next" class="round plain" aria-label="Câu sau"><svg viewBox="0 0 24 24"><path d="M6 6l8 6-8 6zM18 6v12"/></svg></button>
+  </nav>
+</main>
+
+<dialog id="sheet"><div id="sheetBody"></div></dialog>
+
+<dialog id="settings">
+  <form method="dialog" id="setForm">
+    <h2>Cài đặt</h2>
+    <label for="key">Khóa Gemini API</label>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p class="note">Tạo khóa miễn phí ở <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. Khóa chỉ lưu trên máy này và chỉ gửi tới Google.</p>
+    <label for="model">Model Gemini</label>
+    <input id="model" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p class="note">Link video, câu đang luyện và đoạn ghi âm được gửi tới Google để xử lý. Với gói miễn phí, Google có thể dùng dữ liệu này để cải thiện dịch vụ, nên đừng đọc nội dung riêng tư vào mic.</p>
+    <button class="primary" value="save">Lưu</button>
+    <button class="textbtn" value="cancel" formnovalidate>Đóng</button>
+  </form>
+</dialog>
+
+<dialog id="paste">
+  <form method="dialog" id="pasteForm">
+    <h2>Phụ đề</h2>
+    <label for="nudge">Chỉnh lệch giờ: <output id="nudgeOut">0 giây</output></label>
+    <input id="nudge" type="range" min="-3" max="3" step="0.1" value="0">
+    <p class="note">Kéo sang phải nếu chữ hiện sớm hơn tiếng nói.</p>
+    <label for="srt">Dán phụ đề có sẵn (SRT, VTT hoặc bản chép lời của YouTube)</label>
+    <textarea id="srt" rows="6" placeholder="0:01&#10;Hello everyone"></textarea>
+    <p class="msg" id="pasteMsg" role="alert"></p>
+    <button class="primary" value="save">Dùng phụ đề này</button>
+    <button class="textbtn" value="redo">Nhờ Gemini chép lại từ đầu</button>
+    <button class="textbtn" value="cancel">Đóng</button>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
