@@ -3,6 +3,7 @@ import { videoId, clock, tokens, parseSubs } from './text.js';
 import { transcribe, translate, lookup, grade } from './gemini.js';
 import { catalog } from './catalog.js';
 import { mount } from './player.js';
+import { receive, share } from './share.js';
 import { createPractice } from './practice.js';
 
 const $ = id => document.getElementById(id);
@@ -217,6 +218,12 @@ $('settings').onclose = () => {
   settings.set({ key: $('key').value.trim(), model: $('model').value.trim() || DEFAULT_MODEL });
   if (L && player && !L.lines.length) more(); else if (L) offerMore();
 };
+$('shareKey').onclick = async () => {
+  const k = $('key').value.trim();
+  if (!k) { $('shareMsg').textContent = 'Dán khóa trước rồi mới chia sẻ được.'; return; }
+  settings.set({ key: k });
+  $('shareMsg').textContent = await share() || 'Trên iPhone, giờ có thể bấm Chia sẻ của Safari rồi chọn Thêm vào MH chính, khóa sẽ đi theo.';
+};
 const nudgeText = () => $('nudgeOut').textContent = String((+$('nudge').value).toFixed(1)).replace('.', ',') + ' giây';
 $('openPaste').onclick = () => { practice.stop(); $('nudge').value = L.nudge || 0; nudgeText(); $('srt').value = ''; $('pasteMsg').textContent = ''; $('paste').showModal(); };
 $('nudge').oninput = () => { L.nudge = +$('nudge').value; nudgeText(); save(); };
@@ -238,5 +245,8 @@ $('pasteForm').onsubmit = async e => {
   finally { if (me === session) busy = false; }
 };
 
+const offered = receive();
 drawLibrary();
+if (offered) show(h('h2', { textContent: 'Link này kèm một khóa khác' }), h('p', { textContent: 'Máy này đã có khóa Gemini. Có thay bằng khóa trong link không?' }),
+  h('button', { className: 'primary', textContent: 'Thay khóa', onclick: () => { settings.set({ key: offered }); $('sheet').close(); } }), closeBtn('Giữ khóa đang có'));
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});

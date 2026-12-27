@@ -18,6 +18,7 @@ Không ghi khóa vào mã nguồn.
 - `js/player.js`: trình phát YouTube
 - `js/recorder.js`: ghi âm, đổi sang WAV
 - `js/text.js`: đọc link, tách từ, mốc giờ, SRT/VTT
+- `js/share.js`: chia sẻ link kèm khóa
 - `js/store.js`: lưu trên máy
 
 ## Giới hạn

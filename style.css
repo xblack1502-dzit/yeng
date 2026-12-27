@@ -107,3 +107,5 @@ dialog{margin:auto;border-radius:24px}}
 .pbtns{display:flex;gap:8px}.pbtns button{flex:1;min-height:46px;border-radius:13px;background:#26383c;font-weight:700;font-size:15px}
 .pbtns [data-a=main]{background:var(--beak);color:var(--dark);flex:1.4}
 .practice~.dock[hidden]{display:none}
+
+.second{min-height:50px;border-radius:14px;background:var(--soft);font-weight:700}
