@@ -3,12 +3,12 @@ import { videoId, clock, tokens, parseSubs } from './text.js';
 import { transcribe, translate, lookup, grade } from './gemini.js';
 import { catalog } from './catalog.js';
 import { mount } from './player.js';
-import { start as record } from './recorder.js';
+import { createPractice } from './practice.js';
 
 const $ = id => document.getElementById(id);
 const h = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
 const CHUNK = 240, RATES = [1, .75, .5, 1.25];
-let L = null, player = null, playing = false, cur = -1, stopAt = null, loop = false, rate = 0, busy = false, failed = false, duration = 0, stopRec = null, session = 0;
+let L = null, player = null, playing = false, cur = -1, stopAt = null, loop = false, rate = 0, busy = false, failed = false, duration = 0, session = 0, heardOut = null;
 const mine = new Audio();
 
 /* ---------- Danh sách ---------- */
@@ -72,7 +72,7 @@ async function openLesson(l) {
   } catch (e) { if (me === session) { $('videoMsg').textContent = e.message; say(''); } }
 }
 $('back').onclick = () => {
-  session++; cancelRec(); mine.pause(); try { player?.destroy(); } catch {} player = null; L = null;
+  session++; practice.stop(); mine.pause(); try { player?.destroy(); } catch {} player = null; L = null;
   $('lesson').hidden = true; $('home').hidden = false; drawLibrary();
 };
 
@@ -113,7 +113,7 @@ function drawLines() {
   $('lines').replaceChildren(...L.lines.map((l, i) => {
     const src = h('div', { className: 'src', lang: L.lang });
     tokens(l.t, L.lang).forEach(k => src.append(k.w ? h('span', { className: 'w', textContent: k.t, onclick: e => { e.stopPropagation(); wordSheet(k.t, l.t); } }) : k.t));
-    return h('div', { className: 'ln', tabIndex: 0, onclick: () => go(i), onkeydown: e => { if (e.key === 'Enter') go(i); } },
+    return h('div', { className: 'ln', tabIndex: 0, onclick: () => pick(i), onkeydown: e => { if (e.key === 'Enter') pick(i); } },
       h('time', { textContent: clock(l.s) }),
       h('div', {}, src, l.py ? h('div', { className: 'py', textContent: l.py }) : null, h('div', { className: 'vi', textContent: l.vi || '' }),
         h('div', { className: 'best', textContent: l.best != null ? `Cao nhất ${l.best} điểm` : '' })));
@@ -128,16 +128,18 @@ function mark(i, scroll = true) {
 }
 const at = l => l.s + (L.nudge || 0), till = l => l.e + (L.nudge || 0);
 function go(i, only = loop) {
-  const l = L.lines[i]; if (!l || !player || stopRec) return;
+  const l = L.lines[i]; if (!l || !player) return;
+  heardOut?.(false); heardOut = null;
   mine.pause(); mark(i);
   stopAt = only ? till(l) + .2 : null;
   player.seekTo(Math.max(0, at(l) - .15), true); player.playVideo();
 }
+const pick = i => practice.on() ? practice.start(i) : go(i);
 function tick() {
   if (!L || !player?.getCurrentTime || !playing) return;
   const t = player.getCurrentTime();
   if (stopAt != null) {
-    if (t >= stopAt) { if (loop && !$('sheet').open) return go(cur); player.pauseVideo(); stopAt = null; return; }
+    if (t >= stopAt) { if (heardOut) { const ok = heardOut; heardOut = null; stopAt = null; player.pauseVideo(); return ok(true); } if (loop && !$('sheet').open) return go(cur); player.pauseVideo(); stopAt = null; return; }
   } else {
     let i = L.lines.findLastIndex(l => at(l) <= t + .1);
     if (i !== cur && i >= 0) mark(i);
@@ -159,68 +161,37 @@ $('tRate').onclick = e => { rate = (rate + 1) % RATES.length; player?.setPlaybac
 $('tVi').onclick = () => { settings.set({ vi: !settings.get().vi }); drawLines(); };
 $('tPy').onclick = () => { settings.set({ py: !settings.get().py }); drawLines(); };
 
-/* ---------- Nói theo ---------- */
-const micIdle = (t = 'Nói theo') => { $('mic').classList.remove('rec'); $('mic').disabled = false; $('micText').textContent = t; };
-async function cancelRec() { const s = stopRec; stopRec = null; micIdle(); if (s) try { await s(); } catch {} }
-$('mic').onclick = async () => {
-  if (stopRec) return finishRec();
-  if (!L?.lines.length) return;
-  if (cur < 0) mark(0);
-  player?.pauseVideo(); mine.pause(); stopAt = null; $('mic').disabled = true;
-  const me = session;
-  try {
-    const s = await record(() => finishRec());
-    if (me !== session) return s();
-    stopRec = s; micIdle('Xong'); $('mic').classList.add('rec');
-  } catch (e) { micIdle(); note('Chưa ghi âm được', e.message); }
-};
-async function finishRec() {
-  const stop = stopRec, i = cur, l = L.lines[i], me = session, lang = L.lang;
-  if (!stop) return;
-  stopRec = null; $('mic').classList.remove('rec'); $('mic').disabled = true; $('micText').textContent = 'Đang chấm';
-  let take;
-  try {
-    take = await stop();
-    if (me !== session) return;
-    if (take.silent) return note('Chưa nghe thấy tiếng', 'Đưa máy lại gần miệng hơn rồi nói lại câu này.');
-    const words = tokens(l.t, lang).filter(k => k.w).map(k => k.t);
-    const g = await grade(take.base64, words, l.t, lang);
-    if (me !== session) return;
-    if (!g.heard) return note('Chưa nghe rõ lời', 'Nói to hơn một chút rồi thử lại.', take);
-    l.best = Math.max(l.best ?? 0, g.total); save();
+/* ---------- Nói theo: nghe mẫu, nói lại, lặp tới khi đúng ---------- */
+const practice = createPractice({
+  root: $('practice'),
+  line: i => L?.lines[i],
+  // Phát trọn câu i, xong thì trả true; bị câu khác chen ngang thì trả false.
+  play: i => { go(i, true); return new Promise(ok => { heardOut = ok; }); },
+  pause: () => { stopAt = null; player?.pauseVideo(); heardOut?.(false); heardOut = null; },
+  isPlaying: () => playing,
+  check: async (take, l) => {
+    const lang = L.lang;
+    return grade(take.base64, tokens(l.t, lang).filter(k => k.w).map(k => k.t), l.t, lang);
+  },
+  scored: (i, total) => {
+    const l = L.lines[i]; l.best = Math.max(l.best ?? 0, total); save();
     const b = $('lines').children[i]?.querySelector('.best'); if (b) b.textContent = `Cao nhất ${l.best} điểm`;
-    scoreSheet(g, l, take);
-  } catch (e) { if (me === session) note('Chưa chấm được', e.message ?? 'Thử lại.', take); }
-  finally { micIdle(); }
-}
+    if (i >= L.lines.length - 3 && !busy && !failed && !L.done) more();
+  },
+  playMine: url => new Promise(ok => { mine.onended = mine.onpause = ok; mine.src = url; mine.play().catch(ok); }),
+  toggled: on => { document.querySelector('.dock').hidden = on; },
+  fail: (t, m) => note(t, m),
+});
+$('mic').onclick = () => { if (player && L?.lines.length) practice.start(Math.max(0, cur)); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) practice.stop(); });
 
 /* ---------- Tấm nổi ---------- */
 const show = (...k) => { $('sheetBody').replaceChildren(...k.filter(Boolean)); if (!$('sheet').open) $('sheet').showModal(); };
 const closeBtn = (t = 'Đóng') => h('button', { className: 'textbtn', textContent: t, onclick: () => $('sheet').close() });
-const listen = take => h('div', { className: 'row' },
-  h('button', { textContent: 'Nghe mẫu', onclick: () => go(cur, true) }),
-  h('button', { textContent: 'Nghe mình', onclick: () => { player?.pauseVideo(); mine.src = take.url; mine.play(); } }));
-const note = (title, text, take) => show(h('h2', { textContent: title }), h('p', { textContent: text }), take && listen(take), closeBtn());
-const tone = n => n >= 85 ? 'g' : n >= 60 ? 'm' : 'b';
-
-function scoreSheet(g, l, take) {
-  const box = h('div', { className: 'detail', ariaLive: 'polite' });
-  const word = (x, btn) => {
-    btns.forEach(b => b.ariaPressed = b === btn);
-    box.replaceChildren(h('b', { textContent: `${x.w}: ${x.score} điểm` }),
-      h('div', { className: 'snds' }, ...x.sounds.map(s => h('span', { className: s.ok ? 'g' : 'b', textContent: s.p + (s.ok ? ' ✓' : ' ✗') }))),
-      x.said && x.score < 85 ? h('p', { textContent: `Nghe thành: ${x.said}` }) : null, x.fix ? h('p', { textContent: x.fix }) : null);
-  };
-  const btns = g.words.map(x => h('button', { className: tone(x.score), textContent: x.w, onclick: e => word(x, e.currentTarget) }));
-  const worst = g.words.reduce((a, x, i) => x.score < g.words[a].score ? i : a, 0);
-  if (btns.length) word(g.words[worst], btns[worst]);
-  show(h('div', { className: 'scorehead' }, h('span', { className: 'num ' + tone(g.total), textContent: g.total }), h('p', { textContent: g.tip })),
-    h('div', { className: 'words' }, ...btns), box,
-    h('p', { className: 'note', textContent: `Máy nghe được: ${g.heard}` }), listen(take),
-    h('button', { className: 'primary', textContent: 'Nói lại câu này', onclick: () => { $('sheet').close(); $('mic').click(); } }), closeBtn());
-}
+const note = (title, text) => show(h('h2', { textContent: title }), h('p', { textContent: text }), closeBtn());
 let ask = 0;
 async function wordSheet(w, sentence) {
+  practice.stop();
   const n = ++ask, lang = L.lang;
   player?.pauseVideo(); stopAt = null;
   const speak = t => { const u = new SpeechSynthesisUtterance(t); u.lang = lang === 'zh' ? 'zh-CN' : 'en-US'; u.rate = .85; speechSynthesis.cancel(); speechSynthesis.speak(u); };
@@ -247,7 +218,7 @@ $('settings').onclose = () => {
   if (L && player && !L.lines.length) more(); else if (L) offerMore();
 };
 const nudgeText = () => $('nudgeOut').textContent = String((+$('nudge').value).toFixed(1)).replace('.', ',') + ' giây';
-$('openPaste').onclick = () => { $('nudge').value = L.nudge || 0; nudgeText(); $('srt').value = ''; $('pasteMsg').textContent = ''; $('paste').showModal(); };
+$('openPaste').onclick = () => { practice.stop(); $('nudge').value = L.nudge || 0; nudgeText(); $('srt').value = ''; $('pasteMsg').textContent = ''; $('paste').showModal(); };
 $('nudge').oninput = () => { L.nudge = +$('nudge').value; nudgeText(); save(); };
 $('pasteForm').onsubmit = async e => {
   const v = e.submitter?.value;

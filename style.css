@@ -76,14 +76,11 @@ dialog h2{margin:0}
 dialog label{font-weight:700}
 dialog input:not([type=range]),textarea{width:100%;min-height:50px;border:1.5px solid var(--mute);border-radius:12px;background:var(--bg);padding:10px 14px}
 input[type=range]{width:100%;height:44px;accent-color:var(--beak)}
-.scorehead{display:flex;align-items:center;gap:16px}
-.num{font-size:64px;line-height:1;font-weight:800;letter-spacing:-.04em}
 .words{display:flex;flex-wrap:wrap;gap:6px}
 .words button{min-height:44px;padding:4px 10px;border-radius:10px;background:var(--soft);font-size:18px;font-weight:700}
 .words button[aria-pressed=true]{outline:2.5px solid currentColor}
 .g{color:var(--good)}.m{color:var(--mid)}.b{color:var(--bad)}
 .detail{background:var(--soft);border-radius:14px;padding:14px;display:grid;gap:6px}
-.snds{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:19px;font-weight:700}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .row button{min-height:50px;border-radius:14px;background:var(--soft);font-weight:700}
 .head{font-size:30px;font-weight:800;line-height:1.2}
@@ -99,3 +96,14 @@ dialog{margin:auto;border-radius:24px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:2s!important;scroll-behavior:auto!important}}
 
 #suggest{padding-top:0}#library+*{margin:0}.shelf:not(#suggest){padding-bottom:28px}
+
+.practice{position:fixed;z-index:5;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 10px);width:min(560px,calc(100% - 20px));background:var(--dark);color:#fff;border-radius:24px;padding:16px;display:grid;gap:10px;box-shadow:0 0 0 1px #3a4d50,0 8px 28px #0006;
+--good:#5fdc9f;--mid:#ffc05c;--bad:#ff8f82}
+.phead{display:flex;align-items:center;gap:12px;min-height:44px}.pstate{flex:1;font-size:19px;line-height:1.3}.ptotal{font-size:34px;font-weight:800;line-height:1}
+.orb{--v:0;width:26px;height:26px;margin:9px;border-radius:50%;background:#5cc8bd;flex:none;transform:scale(calc(1 + var(--v)*.7))}
+.practice[data-s=listen] .orb{background:var(--beak)}.practice[data-s=grade] .orb{background:none;border:4px solid var(--beak);border-top-color:transparent;animation:sp .8s linear infinite}.practice[data-s=pass] .orb{background:var(--good)}.practice[data-s=fail] .orb{background:var(--bad)}
+.pwords:empty,.phint:empty{display:none}.pwords button{background:#26383c;font-size:16px;padding:2px 10px}
+.phint{font-size:15px;color:#cfe0de}
+.pbtns{display:flex;gap:8px}.pbtns button{flex:1;min-height:46px;border-radius:13px;background:#26383c;font-weight:700;font-size:15px}
+.pbtns [data-a=main]{background:var(--beak);color:var(--dark);flex:1.4}
+.practice~.dock[hidden]{display:none}

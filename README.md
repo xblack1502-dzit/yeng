@@ -14,6 +14,7 @@ Không ghi khóa vào mã nguồn.
 - `js/app.js`: màn hình và thao tác
 - `js/gemini.js`: chép lời, dịch, tra từ, chấm giọng
 - `js/catalog.js`: danh sách bài gợi ý, thêm bớt ở đây
+- `js/practice.js`: vòng nói theo, lặp tới khi đúng (mức đạt ở `passed`)
 - `js/player.js`: trình phát YouTube
 - `js/recorder.js`: ghi âm, đổi sang WAV
 - `js/text.js`: đọc link, tách từ, mốc giờ, SRT/VTT

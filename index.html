@@ -66,6 +66,12 @@
     <div id="lines"></div>
     <div id="status" class="status" aria-live="polite"></div>
   </section>
+  <section id="practice" class="practice" aria-label="Nói theo" hidden>
+    <div class="phead"><span class="orb"></span><strong class="pstate" aria-live="polite"></strong><span class="ptotal"></span></div>
+    <div class="words pwords"></div>
+    <p class="phint" aria-live="polite"></p>
+    <div class="pbtns"><button data-a="main"></button><button data-a="mine">Nghe mình</button><button data-a="skip">Bỏ qua</button><button data-a="stop">Dừng</button></div>
+  </section>
   <nav class="dock" aria-label="Điều khiển">
     <button id="prev" class="round plain" aria-label="Câu trước"><svg viewBox="0 0 24 24"><path d="M18 6l-8 6 8 6zM6 6v12"/></svg></button>
     <button id="play" class="round plain" aria-label="Phát hoặc dừng"><svg viewBox="0 0 24 24"><path id="playIcon" d="M8 5l11 7-11 7z"/></svg></button>
